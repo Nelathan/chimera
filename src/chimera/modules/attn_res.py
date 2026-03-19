@@ -39,6 +39,11 @@ class AttnResState:
         self.partial_block = None
         return completed
 
+    def realize_(self) -> None:
+        self.blocks = [block.realize() for block in self.blocks]
+        if self.partial_block is not None:
+            self.partial_block = self.partial_block.realize()
+
 
 def _stack_sources(blocks: list[Tensor], partial_block: Tensor | None) -> Tensor:
     sources = list(blocks)

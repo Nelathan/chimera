@@ -67,6 +67,8 @@
 - Added periodic TinyStories eval snapshots plus `loss`, `perplexity`, and `bpb` reporting, matching the intended nanochat-style short-run visibility.
 - Added a simple warmup-stable-decay learning-rate schedule to the local CE loop and threaded it through the TinyStories experiment path.
 - Extended the TinyStories run CLI so real runs can configure `eval_every`, `warmup_steps`, `stable_steps`, `decay_steps`, and `min_lr_scale` without code edits.
+- Added eval-only graph breaks in the deep model stack so the real proxy config can realize loss/eval on tinygrad without hitting `graph_rewrite (stack too big)`.
+- Fixed TinyStories token-stream caching so capped local runs (`max_train_docs`, `max_eval_docs`) get their own cached streams instead of silently reusing the full-split cache.
 
 ### Verified
 
@@ -92,8 +94,10 @@
 - `uv run pytest tests/test_tokenizer.py tests/test_data_loop.py`
 - `uv run pytest tests/test_local_loop.py`
 - `uv run pytest tests/test_local_loop.py tests/test_tinystories_experiment.py tests/test_tinystories_run_cli.py`
+- `uv run pytest tests/test_tinystories.py tests/test_tinystories_experiment.py tests/test_tinystories_run_cli.py tests/test_local_loop.py tests/test_model.py`
 - `uv run pytest -n 8`
 - `uv run ruff check`
+- `uv run chimera-run-tinystories --config proxy --steps 1 --batch-size 1 --seq-len 4 --eval-batches 1 --eval-every 1 --max-train-docs 32 --max-eval-docs 8`
 - `uv run pytest tests/test_gqa_attention.py`
 - `uv run pytest tests/test_gqa_attention.py tests/test_model.py`
 - `uv run pytest tests/test_local_loop.py`

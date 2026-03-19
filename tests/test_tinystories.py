@@ -118,7 +118,7 @@ def test_ensure_tinystories_token_stream_reuses_saved_npy(tmp_path: Path) -> Non
         max_docs=999,
     )
 
-    assert first == second
+    assert first != second
     realized_vocab = ensure_tinystories_tokenizer(
         300,
         dataset_root=dataset_root,
@@ -128,11 +128,26 @@ def test_ensure_tinystories_token_stream_reuses_saved_npy(tmp_path: Path) -> Non
         "train",
         vocab_size=realized_vocab,
         token_stream_root=token_stream_root,
+        max_docs=4,
+    )
+    assert second == token_stream_path_for_split(
+        "train",
+        vocab_size=realized_vocab,
+        token_stream_root=token_stream_root,
+        max_docs=999,
     )
     stream = load_tinystories_token_stream(
         "train",
         vocab_size=realized_vocab,
         token_stream_root=token_stream_root,
+        max_docs=4,
+    )
+    larger_stream = load_tinystories_token_stream(
+        "train",
+        vocab_size=realized_vocab,
+        token_stream_root=token_stream_root,
+        max_docs=999,
     )
     assert stream.ndim == 1
     assert len(stream) > 4
+    assert len(larger_stream) > len(stream)

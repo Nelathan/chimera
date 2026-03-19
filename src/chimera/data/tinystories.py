@@ -154,8 +154,10 @@ def token_stream_path_for_split(
     *,
     vocab_size: int,
     token_stream_root: str | Path = TINYSTORIES_TOKEN_STREAM_ROOT,
+    max_docs: int | None = None,
 ) -> Path:
-    return Path(token_stream_root) / f"vocab-{vocab_size}" / f"{split}.npy"
+    suffix = split if max_docs is None else f"{split}-docs-{max_docs}"
+    return Path(token_stream_root) / f"vocab-{vocab_size}" / f"{suffix}.npy"
 
 
 def encode_tinystories_split(
@@ -193,6 +195,7 @@ def ensure_tinystories_token_stream(
         split,
         vocab_size=tokenizer_artifact.tokenizer.get_vocab_size(),
         token_stream_root=token_stream_root,
+        max_docs=max_docs,
     )
     if output_path.exists():
         return output_path
@@ -213,11 +216,13 @@ def load_tinystories_token_stream(
     *,
     vocab_size: int,
     token_stream_root: str | Path = TINYSTORIES_TOKEN_STREAM_ROOT,
+    max_docs: int | None = None,
 ) -> np.ndarray:
     return np.load(
         token_stream_path_for_split(
             split,
             vocab_size=vocab_size,
             token_stream_root=token_stream_root,
+            max_docs=max_docs,
         )
     )

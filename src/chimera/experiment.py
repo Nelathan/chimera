@@ -253,11 +253,13 @@ def run_tinystories_experiment(
         train_split,
         vocab_size=tokenizer_vocab_size,
         token_stream_root=token_stream_root,
+        max_docs=max_train_docs,
     )
     eval_stream = load_tinystories_token_stream(
         eval_split,
         vocab_size=tokenizer_vocab_size,
         token_stream_root=token_stream_root,
+        max_docs=max_eval_docs,
     )
     assert len(train_stream) > batch_size * seq_len + 1
     assert len(eval_stream) > batch_size * seq_len + 1

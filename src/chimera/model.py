@@ -66,6 +66,8 @@ class ChimeraModel:
             at_boundary = (idx + 1) % self.config.attn_res.block_size_layers == 0
             layer_out = layer(depth_state, mixer_state=mixer_states[idx], commit_block=at_boundary)
             depth_state = layer_out.depth_state
+            if not Tensor.training:
+                depth_state.realize_()
             next_states.append(layer_out.mixer_state)
 
         final_hidden = (
