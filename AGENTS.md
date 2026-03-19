@@ -18,6 +18,8 @@
 - Work in small vertical slices.
 - After each slice, run the smallest verification that proves it works.
 - Record progress, decisions, and open questions in `docs/NOTES.md`.
+- The test suite should default to CPU, not METAL. Tests validate correctness and regressions, not Apple-specific kernel behavior.
+- On the local 10-core M1 Pro, prefer `uv run pytest -n 8` for full-suite runs. This is currently faster than `-n 4`, serial METAL, or serial CPU.
 - Only stop to ask the user at major crossroads:
   - when a paper or repo link is required for faithful implementation,
   - when a design choice materially affects later architecture,
@@ -81,6 +83,14 @@
 - `references/cut-cross-entropy-unsloth`: divergent Cut Cross-Entropy fork to compare before choosing an eventual integration path.
 - `papers/attnres`: extracted AttnRes paper source.
 - `papers/mamba3`: extracted Mamba-3 paper source.
+- `karpathy/tinystories-gpt4-clean`: canonical real-training corpus and canonical tokenizer-training corpus for real vocab sizes.
+
+## Tokenizer Policy
+
+- Tokenizer training should happen once per vocab size, then be stored and reloaded on demand.
+- Cache tokenizer artifacts under a stable repo-local root keyed by vocab size.
+- Do not let toy verification corpora define the canonical tokenizer for real training vocab sizes.
+- For actual loss training and canonical tokenizer creation, use `karpathy/tinystories-gpt4-clean`.
 
 ## Current Priorities
 

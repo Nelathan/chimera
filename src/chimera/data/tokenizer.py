@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import os
 import pickle
 from collections.abc import Iterable
+from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 import rustbpe
 import tiktoken
@@ -24,6 +25,17 @@ SPLIT_PATTERN = (
     r"""'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,2}| """
     r"""?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"""
 )
+
+DEFAULT_TOKENIZER_ROOT = Path("artifacts/tokenizers")
+LOCAL_TEXT_TOKENIZER_ROOT = DEFAULT_TOKENIZER_ROOT / "local-text"
+TINYSTORIES_TOKENIZER_ROOT = DEFAULT_TOKENIZER_ROOT / "tinystories-gpt4-clean"
+
+
+@dataclass(frozen=True)
+class TokenizerArtifact:
+    tokenizer: RustBPETokenizer
+    directory: Path
+    created: bool
 
 
 class RustBPETokenizer:
@@ -57,15 +69,16 @@ class RustBPETokenizer:
 
     @classmethod
     def from_directory(cls, tokenizer_dir: str) -> RustBPETokenizer:
-        pickle_path = os.path.join(tokenizer_dir, "tokenizer.pkl")
-        with open(pickle_path, "rb") as handle:
+        pickle_path = Path(tokenizer_dir) / "tokenizer.pkl"
+        with pickle_path.open("rb") as handle:
             enc = pickle.load(handle)
         return cls(enc)
 
     def save(self, tokenizer_dir: str) -> None:
-        os.makedirs(tokenizer_dir, exist_ok=True)
-        pickle_path = os.path.join(tokenizer_dir, "tokenizer.pkl")
-        with open(pickle_path, "wb") as handle:
+        output = Path(tokenizer_dir)
+        output.mkdir(parents=True, exist_ok=True)
+        pickle_path = output / "tokenizer.pkl"
+        with pickle_path.open("wb") as handle:
             pickle.dump(self.enc, handle)
 
     def get_vocab_size(self) -> int:
@@ -121,6 +134,43 @@ class RustBPETokenizer:
 
 def train_tokenizer_from_texts(texts: Iterable[str], vocab_size: int) -> RustBPETokenizer:
     return RustBPETokenizer.train_from_iterator(iter(texts), vocab_size=vocab_size)
+
+
+def tokenizer_dir_for_vocab(
+    vocab_size: int,
+    root_dir: str | Path | None = DEFAULT_TOKENIZER_ROOT,
+) -> Path:
+    base_dir = DEFAULT_TOKENIZER_ROOT if root_dir is None else Path(root_dir)
+    return base_dir / f"vocab-{vocab_size}"
+
+
+def save_tokenizer_artifacts(tokenizer: RustBPETokenizer, output_dir: str | Path) -> None:
+    output = Path(output_dir)
+    tokenizer.save(str(output))
+    token_bytes = compute_token_bytes(tokenizer)
+    (output / "token_bytes.txt").write_text(
+        "\n".join(str(x) for x in token_bytes),
+        encoding="utf-8",
+    )
+
+
+def ensure_tokenizer_for_vocab(
+    texts: Iterable[str],
+    vocab_size: int,
+    root_dir: str | Path | None = DEFAULT_TOKENIZER_ROOT,
+) -> TokenizerArtifact:
+    output_dir = tokenizer_dir_for_vocab(vocab_size=vocab_size, root_dir=root_dir)
+    pickle_path = output_dir / "tokenizer.pkl"
+    if pickle_path.exists():
+        return TokenizerArtifact(
+            tokenizer=RustBPETokenizer.from_directory(str(output_dir)),
+            directory=output_dir,
+            created=False,
+        )
+
+    tokenizer = train_tokenizer_from_texts(texts, vocab_size=vocab_size)
+    save_tokenizer_artifacts(tokenizer, output_dir)
+    return TokenizerArtifact(tokenizer=tokenizer, directory=output_dir, created=True)
 
 
 def compute_token_bytes(tokenizer: RustBPETokenizer) -> list[int]:

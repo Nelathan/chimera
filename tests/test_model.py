@@ -60,7 +60,7 @@ def test_model_rejects_unimplemented_layer_kinds() -> None:
         vocab_size=config.vocab_size,
         d_model=config.d_model,
         n_layers=config.n_layers,
-        layer_pattern=("mamba", "conv_attn", "mamba", "mamba"),
+        layer_pattern=("mamba", "weird", "mamba", "mamba"),
         mamba=config.mamba,
         conv_attn=config.conv_attn,
         attn_res=config.attn_res,
@@ -69,6 +69,51 @@ def test_model_rejects_unimplemented_layer_kinds() -> None:
     try:
         ChimeraModel(config)
     except NotImplementedError as exc:
-        assert "conv_attn" in str(exc)
+        assert "weird" in str(exc)
     else:
-        raise AssertionError("expected NotImplementedError for conv_attn")
+        raise AssertionError("expected NotImplementedError for unknown layer kind")
+
+
+def test_model_supports_mixed_mamba_and_attention_layers() -> None:
+    config = mamba_only_test_config()
+    config = ModelConfig(
+        name=config.name,
+        vocab_size=config.vocab_size,
+        d_model=config.d_model,
+        n_layers=config.n_layers,
+        layer_pattern=("mamba", "conv_attn", "mamba", "conv_attn"),
+        mamba=config.mamba,
+        conv_attn=config.conv_attn,
+        attn_res=config.attn_res,
+        ffn=config.ffn,
+    )
+    model = ChimeraModel(config)
+    tokens = Tensor([[1, 2, 3]], dtype=dtypes.int32)
+    output = model(tokens)
+    assert output.logits.shape == (1, 3, config.vocab_size)
+
+
+def test_model_supports_conv_gated_attention_variant() -> None:
+    config = mamba_only_test_config()
+    config = ModelConfig(
+        name=config.name,
+        vocab_size=config.vocab_size,
+        d_model=config.d_model,
+        n_layers=config.n_layers,
+        layer_pattern=("mamba", "conv_attn", "mamba", "conv_attn"),
+        mamba=config.mamba,
+        conv_attn=type(config.conv_attn)(
+            variant="conv_gated_gqa",
+            n_q_heads=config.conv_attn.n_q_heads,
+            n_kv_heads=config.conv_attn.n_kv_heads,
+            head_dim=config.conv_attn.head_dim,
+            conv_block=config.conv_attn.conv_block,
+            conv_channels=config.conv_attn.conv_channels,
+        ),
+        attn_res=config.attn_res,
+        ffn=config.ffn,
+    )
+    model = ChimeraModel(config)
+    tokens = Tensor([[1, 2, 3]], dtype=dtypes.int32)
+    output = model(tokens)
+    assert output.logits.shape == (1, 3, config.vocab_size)

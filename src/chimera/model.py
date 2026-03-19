@@ -6,7 +6,7 @@ from tinygrad import Tensor, nn
 
 from chimera.config import ModelConfig
 from chimera.modules.attn_res import AttnResState
-from chimera.modules.layer import ChimeraMambaLayer
+from chimera.modules.layer import ChimeraAttentionLayer, ChimeraMambaLayer
 from chimera.modules.mamba3_siso import Mamba3SISOState
 
 
@@ -19,7 +19,7 @@ class ChimeraForwardOutput:
 
 class ChimeraModel:
     def __init__(self, config: ModelConfig) -> None:
-        unsupported = sorted(set(config.layer_pattern) - {"mamba"})
+        unsupported = sorted(set(config.layer_pattern) - {"mamba", "conv_attn"})
         if unsupported:
             raise NotImplementedError(
                 f"unsupported layer kinds in current model stack: {', '.join(unsupported)}"
@@ -28,16 +28,28 @@ class ChimeraModel:
         self.config = config
         self.embedding = nn.Embedding(config.vocab_size, config.d_model)
         self.final_norm = nn.RMSNorm(config.d_model)
-        self.layers = [
-            ChimeraMambaLayer(
-                d_model=config.d_model,
-                d_ff=config.ffn.hidden_dim,
-                d_state=config.mamba.state_dim,
-                expand=config.mamba.inner_dim // config.d_model,
-                headdim=config.d_model // config.mamba.n_heads,
-            )
-            for _ in range(config.n_layers)
-        ]
+        self.layers = []
+        for layer_kind in config.layer_pattern:
+            if layer_kind == "mamba":
+                layer = ChimeraMambaLayer(
+                    d_model=config.d_model,
+                    d_ff=config.ffn.hidden_dim,
+                    d_state=config.mamba.state_dim,
+                    expand=config.mamba.inner_dim // config.d_model,
+                    headdim=config.d_model // config.mamba.n_heads,
+                )
+            else:
+                layer = ChimeraAttentionLayer(
+                    d_model=config.d_model,
+                    d_ff=config.ffn.hidden_dim,
+                    variant=config.conv_attn.variant,
+                    n_q_heads=config.conv_attn.n_q_heads,
+                    n_kv_heads=config.conv_attn.n_kv_heads,
+                    head_dim=config.conv_attn.head_dim,
+                    conv_block=config.conv_attn.conv_block,
+                    conv_channels=config.conv_attn.conv_channels,
+                )
+            self.layers.append(layer)
 
     def __call__(
         self,

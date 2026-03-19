@@ -17,3 +17,15 @@ def test_proxy_pattern_matches_spec() -> None:
     assert proxy.layer_pattern.count("mamba") == 24
     assert proxy.layer_pattern.count("conv_attn") == 8
 
+
+def test_conv_gated_proxy_ablation_config_preserves_shape_budget() -> None:
+    proxy = MODEL_CONFIGS["proxy"]
+    ablation = MODEL_CONFIGS["proxy-conv-gated"]
+
+    assert proxy.conv_attn.variant == "gqa"
+    assert ablation.conv_attn.variant == "conv_gated_gqa"
+    assert ablation.vocab_size == proxy.vocab_size
+    assert ablation.d_model == proxy.d_model
+    assert ablation.layer_pattern == proxy.layer_pattern
+    assert ablation.ffn.hidden_dim == proxy.ffn.hidden_dim
+    assert ablation.name.endswith("conv-gated")

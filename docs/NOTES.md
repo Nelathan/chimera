@@ -29,6 +29,20 @@
 - Verified a tiny local data loop: train tokenizer on toy text, build token batches, run the current CE train step end to end.
 - Added a deterministic local training loop and verified that a tiny one-layer model can reduce loss on a repeated toy corpus.
 - Ran the first package-compaction pass: consolidated repeated test configs into shared helpers and trimmed stale planning entries from the notes.
+- Integrated the first attention baseline into the stack: plain causal GQA with NoPE now powers `conv_attn` layer slots.
+- Verified mixed Mamba/GQA layer stacks in the model path without enabling conv gating yet.
+- Made the attention path ablation-ready: `conv_attn.variant` now selects either baseline `gqa` or optional `conv_gated_gqa`.
+- Implemented the first unfused conv-gated attention path as a testable variant on top of the plain GQA baseline.
+- Added a minimal local CE evaluation path so short runs can be tracked by config plus eval outputs instead of routine checkpoint retention.
+- Promoted the attention ablation to named configs: baseline `proxy`/`full` keep `gqa`, while `proxy-conv-gated` and `full-conv-gated` select the conv-gated variant without code edits.
+- Added a local text-run entrypoint that trains a tokenizer, runs short CE training, and emits a compact config + eval report for baseline or ablation configs.
+- Switched tokenizer handling to a cache-by-vocab workflow: train once when missing, then reload on demand.
+- Locked the canonical real-training corpus and canonical real-tokenizer-training corpus to `karpathy/tinystories-gpt4-clean`.
+- Enabled `pytest-xdist` in the dev environment and verified that `uv run pytest -n 4` is stable and faster on the local 10-core M1 Pro than serial full-suite runs.
+- Switched the test harness to CPU by default via `tests/conftest.py`. On the local M1 Pro, serial CPU is slower than serial METAL, but CPU plus `pytest -n 8` is the fastest measured full-suite mode so far and avoids tying correctness tests to METAL behavior.
+- Added a TinyStories data module backed by Hugging Face snapshot download plus local Parquet iteration, with the dataset card row splits baked in: `test=0..9999`, `val=10000..19999`, `train=20000..end`.
+- Added a canonical TinyStories tokenizer path so real tokenizer artifacts live under a dedicated cache root instead of the generic local-text cache.
+- Added `chimera-prepare-tinystories` to snapshot the dataset and optionally ensure the canonical TinyStories tokenizer for a target vocab size.
 
 ### Verified
 
@@ -36,7 +50,12 @@
 - `uv sync`
 - `uv run chimera-smoke --config proxy`
 - `uv run pytest`
+- `uv run pytest -n 4`
+- `uv run pytest -n 8`
 - `uv run ruff check`
+- `/usr/bin/time -p uv run pytest`
+- `/usr/bin/time -p uv run pytest -n 4`
+- `/usr/bin/time -p uv run pytest -n 8`
 - Smoke path currently runs on tinygrad `METAL` on the local M1 Pro machine.
 - `git submodule update --init --recursive`
 - `uv run pytest tests/test_attn_res.py`
@@ -47,6 +66,9 @@
 - `uv run pytest tests/test_model.py`
 - `uv run pytest tests/test_train.py`
 - `uv run pytest tests/test_tokenizer.py tests/test_data_loop.py`
+- `uv run pytest tests/test_local_loop.py`
+- `uv run pytest tests/test_gqa_attention.py`
+- `uv run pytest tests/test_gqa_attention.py tests/test_model.py`
 - `uv run pytest tests/test_local_loop.py`
 
 ### Open Questions
@@ -64,10 +86,13 @@
   - storing phase as `(cos, sin)` state instead of raw angles.
 - For fast and low-VRAM CE softmax on the eventual CUDA path, consider Cut Cross-Entropy first. Grounding refs are Apple's original repo and the divergent Unsloth fork.
 - For attention, start with plain GQA and consider FlashAttention-2-style techniques, but do not assume tinygrad will infer them automatically. The old tinygrad discussion #1505 explicitly said no in 2023; current behavior should be verified against the current tinygrad repo/tests when we begin the attention implementation.
+- Decision: the first attention baseline should be plain causal GQA with NoPE. RoPE can be added later as an explicit experiment instead of being coupled to the initial attention bring-up.
+- Toy local verification loops may use inline corpora, but they must not define the canonical tokenizer for real training vocab sizes.
+- Local text experiments now default to a separate `artifacts/tokenizers/local-text` root so they cannot accidentally populate the canonical TinyStories tokenizer cache.
 
 ### Current Next Step
 
-- Start the first repo compaction pass around the now-stable tokenizer/data/model/train package boundaries, then move on to the plain-GQA attention block.
+- Build the first actual TinyStories CE run path on top of the new dataset snapshot and canonical tokenizer flow, with config + eval reporting rather than checkpoint-heavy machinery.
 
 ### TODOs
 

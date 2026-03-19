@@ -20,6 +20,7 @@ def build_test_config(
     state_dim: int,
     n_heads: int,
     block_size_layers: int,
+    attention_variant: str = "gqa",
 ) -> ModelConfig:
     return ModelConfig(
         name=name,
@@ -34,6 +35,7 @@ def build_test_config(
             mimo_rank=1,
         ),
         conv_attn=ConvGateAttentionConfig(
+            variant=attention_variant,
             n_q_heads=1,
             n_kv_heads=1,
             head_dim=d_model,

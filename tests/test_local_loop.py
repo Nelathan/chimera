@@ -4,7 +4,7 @@ from tinygrad import Tensor
 
 from chimera.data import encode_documents, train_tokenizer_from_texts
 from chimera.data.batching import flatten_tokenized_documents
-from chimera.loop import run_local_training_loop
+from chimera.loop import evaluate_local_ce, run_local_training_loop
 from chimera.model import ChimeraModel
 from tests.helpers import build_test_config
 
@@ -43,3 +43,41 @@ def test_local_training_loop_reduces_loss_on_tiny_corpus() -> None:
 
     assert len(metrics.losses) == 4
     assert metrics.losses[-1] < metrics.losses[0]
+
+
+def test_local_eval_reports_loss_and_perplexity() -> None:
+    Tensor.manual_seed(22)
+    texts = ["chimera keeps eval simple", "chimera keeps eval simple"] * 12
+    tokenizer = train_tokenizer_from_texts(texts, vocab_size=300)
+    tokenized = encode_documents(tokenizer, texts)
+    stream = flatten_tokenized_documents(tokenized)
+
+    model = ChimeraModel(tiny_loop_config(vocab_size=tokenizer.get_vocab_size()))
+    metrics = evaluate_local_ce(model, token_stream=stream, batch_size=1, seq_len=6, max_batches=2)
+
+    assert metrics.batches == 2
+    assert metrics.loss > 0.0
+    assert metrics.perplexity > 1.0
+
+
+def test_local_training_improves_eval_loss_on_tiny_corpus() -> None:
+    Tensor.manual_seed(23)
+    texts = ["chimera learns eval too", "chimera learns eval too"] * 16
+    tokenizer = train_tokenizer_from_texts(texts, vocab_size=300)
+    tokenized = encode_documents(tokenizer, texts)
+    stream = flatten_tokenized_documents(tokenized)
+
+    model = ChimeraModel(tiny_loop_config(vocab_size=tokenizer.get_vocab_size()))
+    before = evaluate_local_ce(model, token_stream=stream, batch_size=1, seq_len=6, max_batches=2)
+    run_local_training_loop(
+        model,
+        token_stream=stream,
+        batch_size=1,
+        seq_len=6,
+        steps=4,
+        lr=3e-3,
+        weight_decay=0.0,
+    )
+    after = evaluate_local_ce(model, token_stream=stream, batch_size=1, seq_len=6, max_batches=2)
+
+    assert after.loss < before.loss

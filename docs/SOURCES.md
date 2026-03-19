@@ -42,6 +42,13 @@
   - Source tarball: `papers/arXiv-2603.15569v1.tar.gz`
   - Use: primary Mamba-3 paper source.
 
+## Datasets
+
+- `karpathy/tinystories-gpt4-clean`
+  - Source: <https://huggingface.co/datasets/karpathy/tinystories-gpt4-clean>
+  - Use: canonical real-training and real-tokenizer-training dataset for the current CE baseline.
+  - Note: toy local verification loops may still use tiny inline corpora, but they should not define the canonical 16k tokenizer artifact.
+
 ## Discussion References
 
 - tinygrad flash attention discussion:
