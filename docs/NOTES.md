@@ -1,0 +1,76 @@
+# Notes
+
+## 2026-03-19
+
+### Completed
+
+- Read and indexed `docs/SPEC.md`.
+- Created the initial `uv` + tinygrad project scaffold.
+- Added config objects for the full and proxy model shapes described in the spec.
+- Added a tinygrad smoke CLI and baseline tests.
+- Added repo-local `AGENTS.md` with the working rules for incremental development.
+- Added pinned reference submodules for AttnRes, nanochat, and FlashOptim.
+- Added the Mamba code reference as a pinned submodule on the `mamba3-release` branch.
+- Extracted local AttnRes and Mamba-3 paper sources into grep-able directories.
+- Implemented the first grounded architecture primitive: Block AttnRes depth routing.
+- Implemented the AttnRes block-state lifecycle used by the spec: `blocks`, optional `partial_block`, and boundary commit.
+- Added `docs/SOURCES.md` so external grounding stays explicit and pinned.
+- Updated the FFN plan from the placeholder `SwiGLU` assumption to clean `ReLU^2` widths for the CE-first short-training baseline: full `2048`, proxy `512`.
+- Implemented a tinygrad Mamba-3 SISO recurrence core with rotary angle state, trapezoidal update terms, optional `D`/`Z`, and recurrent state carry.
+- Added deterministic tests for the SISO recurrence, including chunked-state equivalence.
+- Wrapped the recurrence core in a learnable tinygrad Mamba-3 SISO block with grounded `in_proj`, `dt_bias`, `B/C` norms, biases, and `out_proj`.
+- Added block-level tests for shape correctness and chunked forward equivalence.
+- Implemented the first AttnRes-driven layer shell: `AttnRes -> Mamba-3 SISO -> AttnRes -> ReLU^2 FFN`.
+- Added layer-level tests for FFN shape, partial block accumulation, commit behavior, and mixer-state threading.
+- Implemented a minimal Mamba-only proxy forward stack with token embedding, repeated verified layers, final norm, tied LM head, and CE loss.
+- Implemented a one-step CE train utility and verified that parameters update on a dummy batch.
+- Grounded the tokenizer plan on nanochat's vocab generator path (`RustBPETokenizer` plus `tok_train.py`) and locked the proxy vocab target to 16k.
+- Adapted the nanochat RustBPE tokenizer path into this repo with a minimal tokenizer CLI and local next-token batch builder.
+- Verified a tiny local data loop: train tokenizer on toy text, build token batches, run the current CE train step end to end.
+- Added a deterministic local training loop and verified that a tiny one-layer model can reduce loss on a repeated toy corpus.
+- Ran the first package-compaction pass: consolidated repeated test configs into shared helpers and trimmed stale planning entries from the notes.
+
+### Verified
+
+- `uv python install 3.14.3`
+- `uv sync`
+- `uv run chimera-smoke --config proxy`
+- `uv run pytest`
+- `uv run ruff check`
+- Smoke path currently runs on tinygrad `METAL` on the local M1 Pro machine.
+- `git submodule update --init --recursive`
+- `uv run pytest tests/test_attn_res.py`
+- `uv run pytest`
+- `uv run pytest tests/test_mamba3_siso.py`
+- `uv run pytest tests/test_mamba3_block.py`
+- `uv run pytest tests/test_layer.py`
+- `uv run pytest tests/test_model.py`
+- `uv run pytest tests/test_train.py`
+- `uv run pytest tests/test_tokenizer.py tests/test_data_loop.py`
+- `uv run pytest tests/test_local_loop.py`
+
+### Open Questions
+
+- Need to confirm whether tinygrad `0.12.0` stays sufficient, or whether we should pin to a repo commit once real model kernels start landing.
+- FlashOptim is CUDA-only and PyTorch-based, so its integration will be conceptual until we reach the single-4070 training path.
+- HarMax is explicitly deferred until the cross-entropy baseline is running end to end.
+- MIMO is intentionally deferred until we have early CE results and more confidence that the upstream `mamba3-release` implementation has settled.
+- The attention path should start with plain GQA, then add the conv-gated modulation later as an explicit second step.
+- The proxy model should use a 16k vocab, not 50k.
+- The current learnable tinygrad Mamba path disables rotary angle wrapping during training because tinygrad backward does not currently support the `floor`/`trunc` path cleanly. The wrapped reference path is still tested at the low level.
+- Decision: keep rotary angle accumulation unwrapped for now in the learnable/training path. Current proxy contexts are short enough that this should be stable enough for early CE results.
+- Later TODO: test whether a better bounded-phase implementation is worth it. Candidates:
+  - straight-through wrapped forward,
+  - storing phase as `(cos, sin)` state instead of raw angles.
+- For fast and low-VRAM CE softmax on the eventual CUDA path, consider Cut Cross-Entropy first. Grounding refs are Apple's original repo and the divergent Unsloth fork.
+- For attention, start with plain GQA and consider FlashAttention-2-style techniques, but do not assume tinygrad will infer them automatically. The old tinygrad discussion #1505 explicitly said no in 2023; current behavior should be verified against the current tinygrad repo/tests when we begin the attention implementation.
+
+### Current Next Step
+
+- Start the first repo compaction pass around the now-stable tokenizer/data/model/train package boundaries, then move on to the plain-GQA attention block.
+
+### TODOs
+
+- Revisit MIMO only after we have baseline training results and a clear need for the extra complexity.
+- When revisiting MIMO, re-check the upstream `references/mamba` branch for API or kernel changes before porting.
+- Test whether a bounded-phase rotary variant is better or more stable than the current no-wrap training path.

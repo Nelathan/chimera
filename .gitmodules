@@ -1,0 +1,19 @@
+[submodule "references/attention-residuals"]
+	path = references/attention-residuals
+	url = git@github.com:MoonshotAI/Attention-Residuals.git
+[submodule "references/nanochat"]
+	path = references/nanochat
+	url = git@github.com:karpathy/nanochat.git
+[submodule "references/flashoptim"]
+	path = references/flashoptim
+	url = https://github.com/databricks/flashoptim.git
+[submodule "references/mamba"]
+	path = references/mamba
+	url = git@github.com:state-spaces/mamba.git
+	branch = mamba3-release
+[submodule "references/cut-cross-entropy-unsloth"]
+	path = references/cut-cross-entropy-unsloth
+	url = git@github.com:unslothai/cut-cross-entropy.git
+[submodule "references/ml-cross-entropy"]
+	path = references/ml-cross-entropy
+	url = git@github.com:apple/ml-cross-entropy.git
