@@ -71,6 +71,13 @@
 - Fixed TinyStories token-stream caching so capped local runs (`max_train_docs`, `max_eval_docs`) get their own cached streams instead of silently reusing the full-split cache.
 - Added live stdout progress for real TinyStories runs without requiring Trackio. `chimera-run-tinystories` now reports periodic step loss and eval `loss/ppl/bpb` on stdout.
 - Added timing breakdowns to TinyStories run reports so saved artifacts now include setup, train, periodic eval, final eval, and total wall time.
+- Added a dedicated one-step TinyStories profiler (`chimera-profile-tinystories`) plus internal forward/train-step profiling helpers.
+- First targeted proxy-dimension single-layer profile on the M1 strongly suggests the Mamba path is the dominant local bottleneck, not the plain GQA path:
+  - single `mamba` layer forward: about `0.85s`,
+  - single `conv_attn` layer forward: about `0.23s`,
+  - single `mamba` layer profiled train step: about `12.7s`,
+  - single `conv_attn` layer profiled train step: about `1.86s`.
+- Working interpretation: on this stack, Mamba is the first path worth optimizing or simplifying. Plain GQA is not the main local problem yet.
 
 ### Verified
 
@@ -98,9 +105,11 @@
 - `uv run pytest tests/test_local_loop.py tests/test_tinystories_experiment.py tests/test_tinystories_run_cli.py`
 - `uv run pytest tests/test_tinystories.py tests/test_tinystories_experiment.py tests/test_tinystories_run_cli.py tests/test_local_loop.py tests/test_model.py`
 - `uv run pytest tests/test_local_loop.py tests/test_tinystories_experiment.py tests/test_tinystories_run_cli.py`
+- `uv run pytest tests/test_profile.py tests/test_profile_tinystories_cli.py`
 - `uv run pytest -n 8`
 - `uv run ruff check`
 - `uv run chimera-run-tinystories --config proxy --steps 1 --batch-size 1 --seq-len 4 --eval-batches 1 --eval-every 1 --max-train-docs 32 --max-eval-docs 8`
+- `uv run chimera-profile-tinystories --config proxy --batch-size 1 --seq-len 4 --tokenizer-vocab-size 16000 --max-train-docs 32`
 - `uv run pytest tests/test_gqa_attention.py`
 - `uv run pytest tests/test_gqa_attention.py tests/test_model.py`
 - `uv run pytest tests/test_local_loop.py`

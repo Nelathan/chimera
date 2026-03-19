@@ -16,14 +16,27 @@ from chimera.experiment import (
 )
 from chimera.loop import evaluate_local_ce, run_local_training_loop
 from chimera.model import ChimeraModel
+from chimera.profile import (
+    ForwardProfile,
+    LayerProfile,
+    TinyStoriesProfileReport,
+    TrainStepProfile,
+    profile_model_forward,
+    profile_tinystories_step,
+    profile_train_step,
+)
 from chimera.reports import REPORTS_ROOT, default_run_name, write_run_report
 from chimera.telemetry import TrackerSettings, create_tracker
 from chimera.train import build_optimizer, ce_train_step
 
 __all__ = [
     "ChimeraModel",
+    "ForwardProfile",
+    "LayerProfile",
     "LocalTextRunReport",
     "TinyStoriesRunReport",
+    "TinyStoriesProfileReport",
+    "TrainStepProfile",
     "build_optimizer",
     "ce_train_step",
     "evaluate_local_ce",
@@ -31,6 +44,9 @@ __all__ = [
     "full_conv_gated_config",
     "proxy_config",
     "proxy_conv_gated_config",
+    "profile_model_forward",
+    "profile_tinystories_step",
+    "profile_train_step",
     "REPORTS_ROOT",
     "TrackerSettings",
     "run_local_text_experiment",

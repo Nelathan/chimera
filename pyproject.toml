@@ -27,6 +27,7 @@ chimera-report-compare = "chimera.report_compare_cli:main"
 chimera-report-index = "chimera.report_index_cli:main"
 chimera-smoke = "chimera.cli:main"
 chimera-prepare-tinystories = "chimera.data.tinystories_cli:main"
+chimera-profile-tinystories = "chimera.profile_tinystories_cli:main"
 chimera-run-tinystories = "chimera.tinystories_run_cli:main"
 chimera-train-tokenizer = "chimera.data.tokenizer_cli:main"
 
