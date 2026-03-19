@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-tokenizer-docs", type=int, default=None)
     parser.add_argument("--max-train-docs", type=int, default=512)
     parser.add_argument("--max-eval-docs", type=int, default=128)
+    parser.add_argument("--log-every", type=int, default=1)
     add_report_args(parser)
     add_tracker_args(parser, default_tracker="auto", allow_auto=True)
     return parser
@@ -65,6 +66,7 @@ def main() -> None:
         max_tokenizer_docs=args.max_tokenizer_docs,
         max_train_docs=args.max_train_docs,
         max_eval_docs=args.max_eval_docs,
+        log_every=args.log_every,
         tracker_settings=tracker_settings_from_args(
             args,
             run_name=run_name,

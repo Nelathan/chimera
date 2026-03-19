@@ -42,6 +42,12 @@ class FakeReport:
     eval_token_count: int
     train_document_count: int
     eval_document_count: int
+    setup_seconds: float
+    train_seconds: float
+    eval_before_seconds: float
+    periodic_eval_seconds: float
+    eval_after_seconds: float
+    total_seconds: float
 
 
 def test_tinystories_run_cli_emits_json_report(
@@ -72,6 +78,12 @@ def test_tinystories_run_cli_emits_json_report(
         eval_token_count=16,
         train_document_count=8,
         eval_document_count=4,
+        setup_seconds=0.1,
+        train_seconds=0.2,
+        eval_before_seconds=0.3,
+        periodic_eval_seconds=0.4,
+        eval_after_seconds=0.5,
+        total_seconds=1.5,
     )
 
     monkeypatch.setattr(
@@ -96,6 +108,8 @@ def test_tinystories_run_cli_emits_json_report(
             "1",
             "--min-lr-scale",
             "0.2",
+            "--log-every",
+            "5",
         ],
     )
     captured_kwargs = {}
@@ -124,3 +138,4 @@ def test_tinystories_run_cli_emits_json_report(
     assert captured_kwargs["stable_steps"] == 1
     assert captured_kwargs["decay_steps"] == 1
     assert captured_kwargs["min_lr_scale"] == 0.2
+    assert captured_kwargs["log_every"] == 5

@@ -69,6 +69,9 @@ def test_tinystories_experiment_reports_eval_improvement(
     assert report.eval_document_count == 4
     assert report.tokenizer_created is True
     assert report.eval_after.loss < report.eval_before.loss
+    assert report.setup_seconds >= 0.0
+    assert report.train_seconds >= 0.0
+    assert report.total_seconds >= report.train_seconds
 
 
 def test_tinystories_experiment_collects_periodic_evals(
@@ -117,3 +120,4 @@ def test_tinystories_experiment_collects_periodic_evals(
     assert len(report.periodic_evals) == 3
     assert [snapshot.step for snapshot in report.periodic_evals] == [0, 1, 3]
     assert report.periodic_evals[0].metrics.bpb > 0.0
+    assert report.periodic_eval_seconds >= 0.0

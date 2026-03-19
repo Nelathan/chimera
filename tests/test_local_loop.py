@@ -113,6 +113,7 @@ def test_local_training_loop_with_eval_collects_periodic_metrics() -> None:
     assert len(metrics.losses) == 4
     assert len(metrics.evals) >= 2
     assert metrics.evals[0].metrics.bpb > 0.0
+    assert metrics.eval_seconds >= 0.0
 
 
 def test_warmup_stable_decay_schedule_scales_learning_rate() -> None:

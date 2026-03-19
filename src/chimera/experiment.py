@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
 
 from chimera.config import ModelConfig, with_vocab_size
 from chimera.data import (
@@ -60,6 +61,12 @@ class TinyStoriesRunReport:
     eval_token_count: int
     train_document_count: int | None
     eval_document_count: int | None
+    setup_seconds: float
+    train_seconds: float
+    eval_before_seconds: float
+    periodic_eval_seconds: float
+    eval_after_seconds: float
+    total_seconds: float
 
 
 @dataclass(frozen=True)
@@ -67,6 +74,9 @@ class StreamRunResult:
     train_losses: list[float]
     eval_before: LocalEvalMetrics
     eval_after: LocalEvalMetrics
+    eval_before_seconds: float
+    train_seconds: float
+    eval_after_seconds: float
 
 
 def _build_tracker(
@@ -106,6 +116,7 @@ def _run_stream_experiment(
     tracker = _build_tracker(tracker_settings, config=model_config)
     try:
         model = ChimeraModel(model_config)
+        eval_before_started = perf_counter()
         eval_before = evaluate_local_ce(
             model,
             token_stream=eval_stream,
@@ -113,7 +124,9 @@ def _run_stream_experiment(
             seq_len=seq_len,
             max_batches=eval_batches,
         )
+        eval_before_seconds = perf_counter() - eval_before_started
         _log_eval_metrics(tracker, "eval/before", eval_before)
+        train_started = perf_counter()
         train_metrics = run_local_training_loop(
             model,
             token_stream=train_stream,
@@ -124,6 +137,8 @@ def _run_stream_experiment(
             weight_decay=weight_decay,
             on_step=lambda step, loss: tracker.log({"train/step": step, "train/loss": loss}),
         )
+        train_seconds = perf_counter() - train_started
+        eval_after_started = perf_counter()
         eval_after = evaluate_local_ce(
             model,
             token_stream=eval_stream,
@@ -131,11 +146,15 @@ def _run_stream_experiment(
             seq_len=seq_len,
             max_batches=eval_batches,
         )
+        eval_after_seconds = perf_counter() - eval_after_started
         _log_eval_metrics(tracker, "eval/after", eval_after)
         return StreamRunResult(
             train_losses=train_metrics.losses,
             eval_before=eval_before,
             eval_after=eval_after,
+            eval_before_seconds=eval_before_seconds,
+            train_seconds=train_seconds,
+            eval_after_seconds=eval_after_seconds,
         )
     finally:
         tracker.finish()
@@ -218,7 +237,10 @@ def run_tinystories_experiment(
     decay_steps: int = 0,
     min_lr_scale: float = 0.0,
     tracker_settings: TrackerSettings | None = None,
+    log_every: int = 0,
 ) -> TinyStoriesRunReport:
+    run_started = perf_counter()
+    setup_started = perf_counter()
     dataset_dir = ensure_tinystories_dataset(cache_root=dataset_root)
     target_vocab_size = config.vocab_size if tokenizer_vocab_size is None else tokenizer_vocab_size
     tokenizer_artifact = ensure_tinystories_tokenizer(
@@ -263,12 +285,18 @@ def run_tinystories_experiment(
     )
     assert len(train_stream) > batch_size * seq_len + 1
     assert len(eval_stream) > batch_size * seq_len + 1
+    setup_seconds = perf_counter() - setup_started
 
     model_config = with_vocab_size(config, tokenizer_vocab_size)
+    eval_before_seconds = 0.0
+    periodic_eval_seconds = 0.0
+    eval_after_seconds = 0.0
+    train_seconds = 0.0
     if eval_every > 0 or warmup_steps > 0 or stable_steps > 0 or decay_steps > 0:
         tracker = _build_tracker(tracker_settings, config=model_config)
         try:
             model = ChimeraModel(model_config)
+            eval_before_started = perf_counter()
             eval_before = evaluate_local_ce(
                 model,
                 token_stream=eval_stream,
@@ -276,6 +304,7 @@ def run_tinystories_experiment(
                 seq_len=seq_len,
                 max_batches=eval_batches,
             )
+            eval_before_seconds = perf_counter() - eval_before_started
             _log_eval_metrics(tracker, "eval/before", eval_before)
             schedule = WarmupStableDecaySchedule(
                 warmup_steps=warmup_steps,
@@ -283,6 +312,38 @@ def run_tinystories_experiment(
                 decay_steps=decay_steps,
                 min_lr_scale=min_lr_scale,
             )
+            train_started = perf_counter()
+
+            def _on_step(step: int, loss: float) -> None:
+                tracker.log({"train/step": step, "train/loss": loss})
+                should_log = (
+                    log_every > 0
+                    and ((step + 1) % log_every == 0 or step == 0 or step == steps - 1)
+                )
+                if should_log:
+                    print(f"step={step + 1}/{steps} train_loss={loss:.6f}", flush=True)
+
+            def _on_eval(step: int, metrics: LocalEvalMetrics) -> None:
+                nonlocal periodic_eval_seconds
+                tracker.log(
+                    {
+                        "eval/step": step,
+                        "eval/loss": metrics.loss,
+                        "eval/perplexity": metrics.perplexity,
+                        "eval/bpb": metrics.bpb,
+                    }
+                )
+                if log_every > 0:
+                    print(
+                        (
+                            f"eval_step={step + 1}/{steps} "
+                            f"loss={metrics.loss:.6f} "
+                            f"ppl={metrics.perplexity:.2f} "
+                            f"bpb={metrics.bpb:.6f}"
+                        ),
+                        flush=True,
+                    )
+
             train_metrics = run_local_training_loop_with_eval(
                 model,
                 train_stream,
@@ -295,16 +356,12 @@ def run_tinystories_experiment(
                 eval_every=eval_every,
                 eval_batches=eval_batches,
                 schedule=schedule if schedule.total_steps > 0 else None,
-                on_step=lambda step, loss: tracker.log({"train/step": step, "train/loss": loss}),
-                on_eval=lambda step, metrics: tracker.log(
-                    {
-                        "eval/step": step,
-                        "eval/loss": metrics.loss,
-                        "eval/perplexity": metrics.perplexity,
-                        "eval/bpb": metrics.bpb,
-                    }
-                ),
+                on_step=_on_step,
+                on_eval=_on_eval,
             )
+            periodic_eval_seconds = train_metrics.eval_seconds
+            train_seconds = perf_counter() - train_started - periodic_eval_seconds
+            eval_after_started = perf_counter()
             eval_after = evaluate_local_ce(
                 model,
                 token_stream=eval_stream,
@@ -312,6 +369,7 @@ def run_tinystories_experiment(
                 seq_len=seq_len,
                 max_batches=eval_batches,
             )
+            eval_after_seconds = perf_counter() - eval_after_started
             _log_eval_metrics(tracker, "eval/after", eval_after)
             run_losses = train_metrics.losses
             periodic_evals = train_metrics.evals
@@ -334,6 +392,10 @@ def run_tinystories_experiment(
         eval_before = run.eval_before
         eval_after = run.eval_after
         periodic_evals = []
+        eval_before_seconds = run.eval_before_seconds
+        train_seconds = run.train_seconds
+        eval_after_seconds = run.eval_after_seconds
+    total_seconds = perf_counter() - run_started
     return TinyStoriesRunReport(
         model_config=model_config,
         dataset_root=str(dataset_dir),
@@ -350,4 +412,10 @@ def run_tinystories_experiment(
         eval_token_count=len(eval_stream),
         train_document_count=max_train_docs,
         eval_document_count=max_eval_docs,
+        setup_seconds=setup_seconds,
+        train_seconds=train_seconds,
+        eval_before_seconds=eval_before_seconds,
+        periodic_eval_seconds=periodic_eval_seconds,
+        eval_after_seconds=eval_after_seconds,
+        total_seconds=total_seconds,
     )

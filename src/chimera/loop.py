@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from math import exp, log
+from time import perf_counter
 
 import numpy as np
 from tinygrad import Tensor
@@ -35,6 +36,7 @@ class EvalSnapshot:
 class ScheduledTrainMetrics:
     losses: list[float]
     evals: list[EvalSnapshot]
+    eval_seconds: float
 
 
 @dataclass(frozen=True)
@@ -151,6 +153,7 @@ def run_local_training_loop_with_eval(
     optimizer = build_optimizer(model, lr=lr, weight_decay=weight_decay)
     losses: list[float] = []
     evals: list[EvalSnapshot] = []
+    eval_seconds = 0.0
     max_offset = len(train_stream) - (batch_size * seq_len + 1)
     assert max_offset >= 0
 
@@ -171,6 +174,7 @@ def run_local_training_loop_with_eval(
             and (step == 0 or (step + 1) % eval_every == 0 or step == steps - 1)
         )
         if should_eval:
+            eval_started = perf_counter()
             metrics = evaluate_local_ce(
                 model,
                 token_stream=eval_stream,
@@ -178,8 +182,9 @@ def run_local_training_loop_with_eval(
                 seq_len=seq_len,
                 max_batches=eval_batches,
             )
+            eval_seconds += perf_counter() - eval_started
             snapshot = EvalSnapshot(step=step, metrics=metrics)
             evals.append(snapshot)
             if on_eval is not None:
                 on_eval(step, metrics)
-    return ScheduledTrainMetrics(losses=losses, evals=evals)
+    return ScheduledTrainMetrics(losses=losses, evals=evals, eval_seconds=eval_seconds)
