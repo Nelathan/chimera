@@ -78,6 +78,11 @@
   - single `mamba` layer profiled train step: about `12.7s`,
   - single `conv_attn` layer profiled train step: about `1.86s`.
 - Working interpretation: on this stack, Mamba is the first path worth optimizing or simplifying. Plain GQA is not the main local problem yet.
+- Applied the first cheap Mamba scan cleanup: move head expansion, biasing, angle delta, and transition coefficient computation out of the inner token loop, and remove redundant `float32` casts inside the prepared recurrent step.
+- Measured effect on the proxy-dimension single-layer Mamba profile on the M1:
+  - train-step total improved from about `12.15s` to about `11.40s`,
+  - backward improved from about `11.51s` to about `10.75s`.
+- Interpretation: the duplicated inner-loop graph work was real, but backward through the unrolled Mamba scan is still the dominant cost by far. The next meaningful speedups will require more structural changes than simple local cleanup.
 
 ### Verified
 
