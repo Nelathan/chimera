@@ -4,9 +4,11 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pyarrow.parquet as pq
 from huggingface_hub import snapshot_download
 
+from chimera.data.batching import flatten_tokenized_documents
 from chimera.data.tokenizer import (
     TINYSTORIES_TOKENIZER_ROOT,
     TokenizerArtifact,
@@ -16,6 +18,7 @@ from chimera.data.tokenizer import (
 TINYSTORIES_REPO_ID = "karpathy/tinystories-gpt4-clean"
 TINYSTORIES_DATASET_ROOT = Path("artifacts/datasets/tinystories-gpt4-clean")
 TINYSTORIES_TEXT_COLUMN = "text"
+TINYSTORIES_TOKEN_STREAM_ROOT = Path("artifacts/token_streams/tinystories-gpt4-clean")
 
 
 @dataclass(frozen=True)
@@ -94,14 +97,40 @@ def iter_tinystories_texts(
     *,
     dataset_root: str | Path = TINYSTORIES_DATASET_ROOT,
     batch_size: int = 1024,
+    max_docs: int | None = None,
 ) -> Iterator[str]:
     row_range = TINYSTORIES_SPLITS[split]
     parquet_files = list_tinystories_parquet_files(dataset_root)
-    yield from _iter_parquet_texts(
+    docs = _iter_parquet_texts(
         parquet_files,
         start=row_range.start,
         stop=row_range.stop,
         batch_size=batch_size,
+    )
+    if max_docs is None:
+        yield from docs
+        return
+
+    for idx, text in enumerate(docs):
+        if idx >= max_docs:
+            break
+        yield text
+
+
+def load_tinystories_documents(
+    split: str,
+    *,
+    dataset_root: str | Path = TINYSTORIES_DATASET_ROOT,
+    batch_size: int = 1024,
+    max_docs: int | None = None,
+) -> list[str]:
+    return list(
+        iter_tinystories_texts(
+            split,
+            dataset_root=dataset_root,
+            batch_size=batch_size,
+            max_docs=max_docs,
+        )
     )
 
 
@@ -111,9 +140,84 @@ def ensure_tinystories_tokenizer(
     dataset_root: str | Path = TINYSTORIES_DATASET_ROOT,
     tokenizer_root: str | Path = TINYSTORIES_TOKENIZER_ROOT,
     split: str = "train",
+    max_docs: int | None = None,
 ) -> TokenizerArtifact:
     return ensure_tokenizer_for_vocab(
-        iter_tinystories_texts(split=split, dataset_root=dataset_root),
+        iter_tinystories_texts(split=split, dataset_root=dataset_root, max_docs=max_docs),
         vocab_size=vocab_size,
         root_dir=tokenizer_root,
+    )
+
+
+def token_stream_path_for_split(
+    split: str,
+    *,
+    vocab_size: int,
+    token_stream_root: str | Path = TINYSTORIES_TOKEN_STREAM_ROOT,
+) -> Path:
+    return Path(token_stream_root) / f"vocab-{vocab_size}" / f"{split}.npy"
+
+
+def encode_tinystories_split(
+    split: str,
+    tokenizer,
+    *,
+    dataset_root: str | Path = TINYSTORIES_DATASET_ROOT,
+    max_docs: int | None = None,
+) -> np.ndarray:
+    bos = tokenizer.get_bos_token_id()
+    tokenized = [
+        tokenizer.encode(text, prepend=bos)
+        for text in iter_tinystories_texts(split, dataset_root=dataset_root, max_docs=max_docs)
+    ]
+    return flatten_tokenized_documents(tokenized)
+
+
+def ensure_tinystories_token_stream(
+    split: str,
+    *,
+    vocab_size: int,
+    dataset_root: str | Path = TINYSTORIES_DATASET_ROOT,
+    tokenizer_root: str | Path = TINYSTORIES_TOKENIZER_ROOT,
+    token_stream_root: str | Path = TINYSTORIES_TOKEN_STREAM_ROOT,
+    max_tokenizer_docs: int | None = None,
+    max_docs: int | None = None,
+) -> Path:
+    tokenizer_artifact = ensure_tinystories_tokenizer(
+        vocab_size,
+        dataset_root=dataset_root,
+        tokenizer_root=tokenizer_root,
+        max_docs=max_tokenizer_docs,
+    )
+    output_path = token_stream_path_for_split(
+        split,
+        vocab_size=tokenizer_artifact.tokenizer.get_vocab_size(),
+        token_stream_root=token_stream_root,
+    )
+    if output_path.exists():
+        return output_path
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    token_stream = encode_tinystories_split(
+        split,
+        tokenizer_artifact.tokenizer,
+        dataset_root=dataset_root,
+        max_docs=max_docs,
+    )
+    np.save(output_path, token_stream)
+    return output_path
+
+
+def load_tinystories_token_stream(
+    split: str,
+    *,
+    vocab_size: int,
+    token_stream_root: str | Path = TINYSTORIES_TOKEN_STREAM_ROOT,
+) -> np.ndarray:
+    return np.load(
+        token_stream_path_for_split(
+            split,
+            vocab_size=vocab_size,
+            token_stream_root=token_stream_root,
+        )
     )

@@ -43,6 +43,30 @@
 - Added a TinyStories data module backed by Hugging Face snapshot download plus local Parquet iteration, with the dataset card row splits baked in: `test=0..9999`, `val=10000..19999`, `train=20000..end`.
 - Added a canonical TinyStories tokenizer path so real tokenizer artifacts live under a dedicated cache root instead of the generic local-text cache.
 - Added `chimera-prepare-tinystories` to snapshot the dataset and optionally ensure the canonical TinyStories tokenizer for a target vocab size.
+- Added the first actual TinyStories CE run path with train/eval split selection and config + metrics JSON output.
+- Added shared run-report persistence under `artifacts/reports`, including git commit and UTC creation time, so baseline and ablation runs accumulate comparable artifacts without checkpoint-heavy training state.
+- Chose Trackio as the first-class observability backend for real TinyStories runs and ablations. Toy local-text runs and tests stay untracked.
+- Adjusted the Trackio dependency plan after measuring its transitive footprint: it should be an optional extra, not part of the base install, while still remaining the recommended backend for real runs.
+- Adjusted the real TinyStories run CLI to `--tracker auto`: use Trackio when installed, otherwise stay untracked without breaking the base environment.
+- Added report index helpers plus `chimera-report-index` and `chimera-report-compare` so saved baseline and ablation runs can be listed and compared directly from persisted artifacts.
+- Ran the first compaction pass on the experiment surface: local-text and TinyStories runs now share one internal stream-runner for train/eval/tracker lifecycle instead of duplicating that flow.
+- Continued the package-compaction pass on the run CLI surface: report/tracker argument wiring now lives in a shared helper instead of being duplicated across local-text and TinyStories CLIs.
+- Added cached TinyStories token streams per split and tokenizer vocab, so real runs no longer need to re-encode documents every time once the split cache exists.
+- Captured FlashOptim as a 4070-path idea source rather than a current dependency target. High-value ideas to revisit later:
+  - quantized optimizer states,
+  - error-corrected low-precision master weights,
+  - configurable master-weight precision,
+  - fused optimizer updates,
+  - gradient release,
+  - compressed checkpoints,
+  - FP32 reconstruction/export,
+  - standard decoupled decay vs fully LR-decoupled decay,
+  - mixed-precision casting policy,
+  - distributed/checkpoint interoperability discipline.
+- Decision: keep the current tinygrad CE baseline simple, but preserve the full FlashOptim idea suite in notes for the later single-4070 memory-efficiency phase.
+- Added periodic TinyStories eval snapshots plus `loss`, `perplexity`, and `bpb` reporting, matching the intended nanochat-style short-run visibility.
+- Added a simple warmup-stable-decay learning-rate schedule to the local CE loop and threaded it through the TinyStories experiment path.
+- Extended the TinyStories run CLI so real runs can configure `eval_every`, `warmup_steps`, `stable_steps`, `decay_steps`, and `min_lr_scale` without code edits.
 
 ### Verified
 
@@ -67,6 +91,9 @@
 - `uv run pytest tests/test_train.py`
 - `uv run pytest tests/test_tokenizer.py tests/test_data_loop.py`
 - `uv run pytest tests/test_local_loop.py`
+- `uv run pytest tests/test_local_loop.py tests/test_tinystories_experiment.py tests/test_tinystories_run_cli.py`
+- `uv run pytest -n 8`
+- `uv run ruff check`
 - `uv run pytest tests/test_gqa_attention.py`
 - `uv run pytest tests/test_gqa_attention.py tests/test_model.py`
 - `uv run pytest tests/test_local_loop.py`
@@ -89,10 +116,12 @@
 - Decision: the first attention baseline should be plain causal GQA with NoPE. RoPE can be added later as an explicit experiment instead of being coupled to the initial attention bring-up.
 - Toy local verification loops may use inline corpora, but they must not define the canonical tokenizer for real training vocab sizes.
 - Local text experiments now default to a separate `artifacts/tokenizers/local-text` root so they cannot accidentally populate the canonical TinyStories tokenizer cache.
+- Observability policy: Trackio belongs on real TinyStories runs and ablations, not on toy local runs or correctness tests.
+- Dependency policy: Trackio is recommended, but optional. Base installs should stay lean.
 
 ### Current Next Step
 
-- Build the first actual TinyStories CE run path on top of the new dataset snapshot and canonical tokenizer flow, with config + eval reporting rather than checkpoint-heavy machinery.
+- Run the first 15-minute TinyStories proxy baseline on this machine with periodic eval enabled, save the report artifact, and use it as the reference setup for later 4070 runs.
 
 ### TODOs
 

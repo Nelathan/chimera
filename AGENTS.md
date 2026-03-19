@@ -92,6 +92,14 @@
 - Do not let toy verification corpora define the canonical tokenizer for real training vocab sizes.
 - For actual loss training and canonical tokenizer creation, use `karpathy/tinystories-gpt4-clean`.
 
+## Observability
+
+- Use Trackio for real TinyStories runs and ablations.
+- Do not wire Trackio into toy local-text runs or the test suite.
+- Keep observability optional at the dependency level and the code level.
+- Trackio is the recommended observability extra for real TinyStories runs and ablations, but it should not be part of the base install.
+- The real TinyStories run CLI should use an `auto` tracker mode: prefer Trackio when installed, otherwise stay untracked.
+
 ## Current Priorities
 
 1. Keep the repository runnable with `uv`.

@@ -56,6 +56,12 @@
   - Use: historical baseline for what tinygrad did not fuse automatically in 2023.
   - Current status should be re-verified against the current tinygrad repo/tests before implementing GQA attention.
 
+## Tooling References
+
+- Trackio
+  - Source: <https://huggingface.co/docs/trackio/en/index>
+  - Use: lightweight observability backend for real run logging and metric tracking.
+
 ## Working Rules
 
 - Re-check these sources before implementing architecture-sensitive behavior.
