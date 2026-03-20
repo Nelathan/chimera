@@ -83,6 +83,18 @@
   - train-step total improved from about `12.15s` to about `11.40s`,
   - backward improved from about `11.51s` to about `10.75s`.
 - Interpretation: the duplicated inner-loop graph work was real, but backward through the unrolled Mamba scan is still the dominant cost by far. The next meaningful speedups will require more structural changes than simple local cleanup.
+- Platform policy clarification:
+  - there will not be separate architecture-specific code paths,
+  - development may happen on the M1 in parallel, but the only real target is a single RTX 4070 Super on Linux,
+  - expected target environment is Fedora Linux with current RPM Fusion NVIDIA drivers.
+- Framework decision for now:
+  - do not migrate to PyTorch + Triton just because the M1 is slow,
+  - keep the model stack tinygrad-first,
+  - treat custom hot-path kernels as the first escalation path,
+  - only consider broader framework migration if the 4070 path shows that the required fused scan/hot kernels are not realistic to implement or maintain in tinygrad.
+- Current working interpretation:
+  - the main gap vs the CUDA Mamba reference is likely fused / parallel scan style execution, not merely Python overhead,
+  - M1 timing is useful for finding structural bottlenecks, but not for throughput benchmarking.
 
 ### Verified
 
@@ -115,6 +127,7 @@
 - `uv run ruff check`
 - `uv run chimera-run-tinystories --config proxy --steps 1 --batch-size 1 --seq-len 4 --eval-batches 1 --eval-every 1 --max-train-docs 32 --max-eval-docs 8`
 - `uv run chimera-profile-tinystories --config proxy --batch-size 1 --seq-len 4 --tokenizer-vocab-size 16000 --max-train-docs 32`
+- `uv run python - <<'PY' ...` targeted proxy single-layer profile showing `mamba` materially slower than `conv_attn`
 - `uv run pytest tests/test_gqa_attention.py`
 - `uv run pytest tests/test_gqa_attention.py tests/test_model.py`
 - `uv run pytest tests/test_local_loop.py`
@@ -142,7 +155,7 @@
 
 ### Current Next Step
 
-- Run the first 15-minute TinyStories proxy baseline on this machine with periodic eval enabled, save the report artifact, and use it as the reference setup for later 4070 runs.
+- Move to the Fedora + 4070 environment, re-run the current TinyStories baseline and profiling commands there, and decide whether the next escalation is custom tinygrad kernels for the Mamba hot path.
 
 ### TODOs
 
